@@ -19,23 +19,24 @@ async function startBot() {
     logger: pino({ level: "silent" }),
     browser: ["Ubuntu", "Chrome", "20.0.04"],
     printQRInTerminal: false,
+    markOnlineOnConnect: false,
+    syncFullHistory: false,
   });
 
-  if (!sock.authState.creds.registered && BOT_NUMBER) {
-    setTimeout(async () => {
+  let codeChaisi = false;
+  sock.ev.on("connection.update", async (update) => {
+    const { connection, lastDisconnect, qr } = update;
+    console.log("CONNECTION:", connection || "qr ashche");
+    if (qr && !sock.authState.creds.registered && BOT_NUMBER && !codeChaisi) {
+      codeChaisi = true;
       try {
+        await new Promise(r => setTimeout(r, 2000));
         const code = await sock.requestPairingCode(BOT_NUMBER);
         console.log("PAIRING CODE:", code);
       } catch (e) {
         console.log("PAIRING ERROR:", e.message);
       }
-    }, 5000);
-  }
-
-  sock.ev.on("creds.update", saveCreds);
-
-  sock.ev.on("connection.update", (update) => {
-    const { connection, lastDisconnect } = update;
+    }
     if (connection === "open") console.log("BOT LOGIN HOISE");
     if (connection === "close") {
       const shouldReconnect =
@@ -44,6 +45,8 @@ async function startBot() {
       if (shouldReconnect) setTimeout(startBot, 3000);
     }
   });
+
+  sock.ev.on("creds.update", saveCreds);
 
   sock.ev.on("messages.upsert", async ({ messages }) => {
     const msg = messages[0];
