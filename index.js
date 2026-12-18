@@ -2,13 +2,16 @@ import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaile
 import express from "express";
 import pino from "pino";
 
+let latestQR = "";
 const app = express();
-app.get("/", (req, res) => res.send("Bot cholche"));
+app.get("/", (req, res) => {
+  if (!latestQR) return res.send("<h2>Bot cholche. QR ekhono ashe nai, 10 second por refresh dao.</h2><script>setTimeout(()=>location.reload(),5000)</script>");
+  const img = "https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=" + encodeURIComponent(latestQR);
+  res.send(`<h2>Ei QR ta screenshot nao</h2><img src="${img}" width="350"><script>setTimeout(()=>location.reload(),15000)</script>`);
+});
 app.listen(process.env.PORT || 3000);
 
-const BOT_NUMBER = (process.env.BOT_NUMBER || "").replace(/[^0-9]/g, "");
 const OWNER_NUMBER = (process.env.OWNER_NUMBER || "").replace(/[^0-9]/g, "");
-console.log("BOT NUMBER PAISI, sesh 4 digit:", BOT_NUMBER.slice(-4), "mot digit:", BOT_NUMBER.length);
 
 async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState("auth");
@@ -23,21 +26,10 @@ async function startBot() {
     syncFullHistory: false,
   });
 
-  let codeChaisi = false;
-  sock.ev.on("connection.update", async (update) => {
+  sock.ev.on("connection.update", (update) => {
     const { connection, lastDisconnect, qr } = update;
-    console.log("CONNECTION:", connection || "qr ashche");
-    if (qr && !sock.authState.creds.registered && BOT_NUMBER && !codeChaisi) {
-      codeChaisi = true;
-      try {
-        await new Promise(r => setTimeout(r, 2000));
-        const code = await sock.requestPairingCode(BOT_NUMBER);
-        console.log("PAIRING CODE:", code);
-      } catch (e) {
-        console.log("PAIRING ERROR:", e.message);
-      }
-    }
-    if (connection === "open") console.log("BOT LOGIN HOISE");
+    if (qr) { latestQR = qr; console.log("QR ASHCHE, website e dekho"); }
+    if (connection === "open") { latestQR = ""; console.log("BOT LOGIN HOISE"); }
     if (connection === "close") {
       const shouldReconnect =
         lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
